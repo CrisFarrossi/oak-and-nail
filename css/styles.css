@@ -299,6 +299,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .why-list div { border-top: 2px solid var(--navy); padding-top: 18px; }
 .why-list dt { font-weight: 800; font-size: 1.15rem; margin-bottom: 8px; letter-spacing: -0.01em; }
 .why-list dd { margin: 0; color: var(--muted); }
+.why-list-three { grid-template-columns: 1fr; gap: 28px; max-width: 560px; }
 @media (max-width: 959px) {
   .why-grid { grid-template-columns: 1fr; }
   .why-photo { max-width: 520px; margin-right: 18px; }
