@@ -16,6 +16,7 @@
      ========================================================= */
   const FORM_ENDPOINT = '';
 
+  document.documentElement.classList.add('js');
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -70,32 +71,63 @@
   if (!form) return;
   const steps = $$('.step[data-step]', form);
   const progress = $$('.progress li', form);
-  const announcer = $('[data-announcer]', form);
+  const announcer = $('[data-announcer]');
   const success = $('[data-success]');
-  const card = $('.form-card');
+  const card = $('[data-form-card]');
+  const cover = $('[data-cover]');
+  const layer = $('[data-form-layer]');
   const select = $('#service');
   let current = 1;
 
   const announce = (msg) => { announcer.textContent = ''; setTimeout(() => { announcer.textContent = msg; }, 60); };
 
-  /* Prefill the service from the hero chips and service links */
-  $$('[data-service]').forEach((link) => {
-    link.addEventListener('click', () => {
-      const value = link.dataset.service;
-      if (!$(`option[value="${value}"]`, select)) return;
+  /* ---------- Service selection: chips open the form in place ----------
+     The hero and estimate pickers stay in sync. Picking a service never scrolls
+     the page: the estimate card's cover fades out and the form fades in under it,
+     with the service already filled in. Picking the same chip again (or "Clear")
+     deselects it and brings the cover back. */
+  const pickChips = $$('[data-pick]');
+  const clearButtons = $$('[data-pick-clear]');
+  const pickStatus = $('[data-pick-status]');
+  const pickName = $('[data-pick-name]');
+  let selected = '';
+  const serviceLabel = (v) => { const o = $(`option[value="${v}"]`, select); return o ? o.textContent : ''; };
+
+  function setService(value, { speak = true } = {}) {
+    if (value && !$(`option[value="${value}"]`, select)) return;
+    const wasOpen = !!selected;
+    if (value && !success.hidden) resetForm({ keepCover: true });
+    selected = value;
+    pickChips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.pick === value)));
+    clearButtons.forEach((b) => { if (b.closest('.picker-estimate')) b.hidden = !value; });
+    if (pickStatus) { pickStatus.classList.toggle('is-on', !!value); if (value) pickName.textContent = serviceLabel(value); }
+    if (value) {
       select.value = value;
       setError('service', '');
-      $$('.chip').forEach((c) => c.classList.toggle('is-picked', c === link));
-      select.classList.remove('is-prefilled');
-      void select.offsetWidth; // restart the highlight animation
-      select.classList.add('is-prefilled');
-      if (!success.hidden) resetForm(false);
-      announce(`${select.options[select.selectedIndex].text} selected in the estimate form.`);
-    });
-  });
-  select.addEventListener('change', () => {
-    $$('.chip').forEach((c) => c.classList.toggle('is-picked', c.dataset.service === select.value));
-  });
+    }
+    const open = !!value;
+    card.classList.toggle('is-open', open);
+    layer.inert = !open;
+    cover.setAttribute('aria-hidden', String(open));
+    if (!open && layer.contains(document.activeElement)) document.activeElement.blur();
+    if (!speak) return;
+    if (open && !wasOpen) announce(`${serviceLabel(value)} selected. The estimate form is open.`);
+    else if (open) announce(`Service changed to ${serviceLabel(value)}.`);
+    else if (wasOpen) announce('Selection cleared. The estimate form is hidden again.');
+  }
+
+  pickChips.forEach((chip) => chip.addEventListener('click', () => {
+    setService(selected === chip.dataset.pick ? '' : chip.dataset.pick);
+  }));
+  clearButtons.forEach((b) => b.addEventListener('click', () => {
+    setService('');
+    const first = $('.picker-estimate [data-pick]');
+    if (b.closest('.picker-estimate') && first) first.focus();
+  }));
+  /* "Get an estimate" links in the services list: the visitor asked to go there */
+  $$('.service-link[data-service]').forEach((link) => link.addEventListener('click', () => setService(link.dataset.service)));
+  /* Changing the dropdown inside the form keeps the chips in sync */
+  select.addEventListener('change', () => { if (select.value) setService(select.value, { speak: false }); });
 
   /* Validation rules: return an error message, or '' when valid */
   const digits = (v) => v.replace(/\D/g, '');
@@ -371,10 +403,10 @@
     $('.demo-banner', card).hidden = true;
     success.hidden = false;
     success.focus({ preventScroll: true });
-    card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
   }
 
-  function resetForm(focus = true) {
+  function resetForm({ focus = false, keepCover = false } = {}) {
     form.reset();
     photos.forEach((p) => URL.revokeObjectURL(p.url));
     photos = [];
@@ -385,17 +417,20 @@
     zipHint.textContent = zipDefault;
     zipHint.classList.remove('is-note');
     updateCount();
-    $$('.chip').forEach((c) => c.classList.remove('is-picked'));
     success.hidden = true;
     form.hidden = false;
     $('.demo-banner', card).hidden = false;
     goTo(1, false);
-    if (focus) select.focus();
+    if (keepCover) return;
+    setService('', { speak: false });
+    if (focus) { const first = $('.picker-estimate [data-pick]'); if (first) first.focus(); }
+    announce('Ready for a new request. Choose a service to open the form.');
   }
-  $('[data-reset]').addEventListener('click', () => resetForm(true));
+  $('[data-reset]').addEventListener('click', () => resetForm({ focus: true }));
 
   goTo(1, false);
   updateCount();
+  setService('', { speak: false });
 
   /* ---------- Mobile quick-action bar ---------- */
   const bar = $('[data-mobile-bar]');
@@ -453,4 +488,57 @@
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
   });
+
+  /* ---------- "The little things": before / after illustrations ---------- */
+  $$('[data-lt]').forEach((item) => {
+    const btn = $('.lt-toggle', item);
+    const title = $('svg title', item);
+    btn.addEventListener('click', () => {
+      const fixed = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', String(fixed));
+      item.classList.toggle('is-fixed', fixed);
+      if (title) title.textContent = fixed ? title.dataset.after : title.dataset.before;
+    });
+  });
+
+  /* ---------- Service area: clickable communities + synced map ---------- */
+  const towns = $$('.town[data-town]');
+  const info = $('[data-area-info]');
+  const mapLine = $('[data-map-line]');
+  const pins = $$('[data-pin]');
+  let lineAnim = 0;
+  function moveLine(x, y) {
+    cancelAnimationFrame(lineAnim);
+    const x0 = Number(mapLine.getAttribute('x2')), y0 = Number(mapLine.getAttribute('y2'));
+    if (reduceMotion) { mapLine.setAttribute('x2', x); mapLine.setAttribute('y2', y); return; }
+    const t0 = performance.now(), dur = 450;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      mapLine.setAttribute('x2', (x0 + (x - x0) * e).toFixed(1));
+      mapLine.setAttribute('y2', (y0 + (y - y0) * e).toFixed(1));
+      if (p < 1) lineAnim = requestAnimationFrame(step);
+    };
+    lineAnim = requestAnimationFrame(step);
+  }
+  function selectTown(key) {
+    const btn = towns.find((b) => b.dataset.town === key);
+    if (!btn || btn.getAttribute('aria-pressed') === 'true') return;
+    towns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    pins.forEach((p) => p.classList.toggle('is-active', p.dataset.pin === key));
+    const pin = $(`[data-pin="${key}"]`);
+    if (pin && pin.parentNode) pin.parentNode.appendChild(pin); // draw the active pin on top
+    moveLine(Number(btn.dataset.x), Number(btn.dataset.y));
+    const fill = () => {
+      $('[data-area-tag]', info).textContent = btn.dataset.tag;
+      $('[data-area-name]', info).textContent = btn.textContent;
+      $('[data-area-meta]', info).textContent = btn.dataset.meta;
+      $('[data-area-text]', info).textContent = btn.dataset.text;
+      info.classList.remove('is-swapping');
+    };
+    if (reduceMotion) { fill(); return; }
+    info.classList.add('is-swapping');
+    setTimeout(fill, 200);
+  }
+  towns.forEach((b) => b.addEventListener('click', () => selectTown(b.dataset.town)));
+  pins.forEach((p) => p.addEventListener('click', () => selectTown(p.dataset.pin)));
 })();
