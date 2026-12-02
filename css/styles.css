@@ -526,7 +526,7 @@ select {
   background-repeat: no-repeat; background-position: right 16px center; background-size: 12px 8px;
 }
 textarea { min-height: 140px; resize: vertical; line-height: 1.5; }
-input::placeholder, textarea::placeholder { color: #7c8492; }
+input::placeholder, textarea::placeholder { color: #676f7e; }
 input:hover, select:hover, textarea:hover { border-color: var(--navy); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px rgba(215, 154, 104, 0.55); }
 [aria-invalid="true"] { border-color: var(--error) !important; }
